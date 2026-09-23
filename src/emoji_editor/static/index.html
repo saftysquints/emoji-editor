@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Emoji Editor</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦜</text></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>🦜 Emoji Editor</h1>
+    <p class="sub">Turn photos and GIFs into animated Slack emoji</p>
+  </header>
+
+  <main>
+    <!-- 1. Source -->
+    <section class="panel" id="source-panel">
+      <h2><span class="step">1</span> Source</h2>
+      <label id="drop" class="drop">
+        <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+        <div id="drop-empty">
+          <strong>Drop an image or GIF</strong>
+          <span>or click to browse · paste works too</span>
+        </div>
+        <canvas id="crop-canvas" hidden></canvas>
+      </label>
+      <div id="source-info" class="muted small"></div>
+
+      <div id="source-controls" class="controls" hidden>
+        <div class="row buttons">
+          <button id="btn-face" type="button" title="Crop to the detected head">🙂 Find face</button>
+          <button id="btn-full" type="button">Whole image</button>
+          <button id="btn-new" type="button">📂 New image</button>
+          <label class="check"><input type="checkbox" id="lock-square" checked> Square</label>
+        </div>
+        <label class="field" id="cutout-field">
+          <span>Remove background</span>
+          <input type="checkbox" id="cutout">
+          <small class="muted" id="cutout-note">AI cut-out · first use downloads a model (~180 MB)</small>
+        </label>
+        <label class="field">
+          <span>Shape</span>
+          <select id="mask">
+            <option value="none">As-is</option>
+            <option value="circle">Circle</option>
+            <option value="rounded">Rounded square</option>
+          </select>
+        </label>
+        <label class="field slider">
+          <span>Soft edge</span>
+          <input type="range" id="feather" min="0" max="0.3" step="0.01" value="0">
+          <output></output>
+        </label>
+        <label class="check"><input type="checkbox" id="trim" checked> Zoom to subject</label>
+      </div>
+    </section>
+
+    <!-- 2. Effects -->
+    <section class="panel" id="effects-panel">
+      <h2><span class="step">2</span> Effects</h2>
+      <div class="row">
+        <select id="preset" aria-label="Preset"></select>
+        <button id="btn-preset" type="button" class="primary">Apply preset</button>
+      </div>
+
+      <details class="timing" open>
+        <summary>Timing &amp; framing</summary>
+        <div class="controls">
+          <label class="field slider">
+            <span>Frames</span>
+            <input type="range" id="frames" min="2" max="60" step="1" value="10">
+            <output></output>
+          </label>
+          <label class="check" id="follow-field" hidden><input type="checkbox" id="follow-source"> Use source GIF's frames &amp; timing</label>
+          <label class="field slider">
+            <span>Frame delay</span>
+            <input type="range" id="delay" min="20" max="300" step="10" value="40">
+            <output></output>
+          </label>
+          <label class="field slider">
+            <span>Subject size</span>
+            <input type="range" id="scale" min="0.3" max="1.5" step="0.01" value="0.8">
+            <output></output>
+          </label>
+        </div>
+      </details>
+
+      <ol id="stack"></ol>
+      <div class="row">
+        <select id="add-effect" aria-label="Add effect"><option value="">＋ Add effect…</option></select>
+      </div>
+    </section>
+
+    <!-- 3. Preview & export -->
+    <section class="panel" id="preview-panel">
+      <h2><span class="step">3</span> Preview &amp; export</h2>
+      <div class="preview-wrap">
+        <div id="preview" class="checker">
+          <img id="preview-img" alt="Emoji preview">
+          <div id="preview-empty" class="muted">Your emoji shows up here</div>
+          <div id="spinner" hidden></div>
+        </div>
+      </div>
+
+      <div id="stats" class="stats"></div>
+      <div id="notes" class="muted small"></div>
+      <div id="error" class="error" hidden></div>
+
+      <div class="slack-mocks">
+        <div class="slack dark">
+          <div class="msg"><b>you</b> ship it <img class="e22" alt=""> <img class="e22" alt=""></div>
+          <div class="reactions"><span class="pill"><img class="e16" alt=""> 3</span><span class="pill">🎉 1</span></div>
+          <div class="jumbo"><img class="e32" alt=""></div>
+        </div>
+        <div class="slack light">
+          <div class="msg"><b>you</b> ship it <img class="e22" alt=""> <img class="e22" alt=""></div>
+          <div class="reactions"><span class="pill"><img class="e16" alt=""> 3</span><span class="pill">🎉 1</span></div>
+          <div class="jumbo"><img class="e32" alt=""></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label class="field">
+          <span>Background</span>
+          <select id="bg-mode">
+            <option value="transparent">Transparent</option>
+            <option value="color">Solid color</option>
+          </select>
+          <input type="color" id="bg-color" value="#ffffff" hidden>
+        </label>
+        <label class="field">
+          <span>Emoji name</span>
+          <div class="name-input">:<input type="text" id="emoji-name" value="party-me" spellcheck="false">:</div>
+        </label>
+        <button id="btn-download" type="button" class="primary big" disabled>⬇ Download GIF</button>
+        <p class="muted small">Add it in Slack: <em>Add reaction → Add Emoji</em>, or your workspace's
+          <em>Customize → Emoji</em> page. Slack wants square images under 128&nbsp;KB.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
