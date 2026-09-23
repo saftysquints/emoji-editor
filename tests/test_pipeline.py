@@ -53,3 +53,31 @@ def test_trim_and_mask(blob):
     trimmed = prep.prepare(blob, prep.PrepOptions(mask="circle"))
     assert all(abs(d - 120) <= 2 for d in trimmed.size)  # tight around the ellipse
     assert trimmed.frames[0].getpixel((0, 0))[3] == 0
+
+
+def _solid(color, size=(40, 40), frames=1):
+    return animation.Animation([Image.new("RGBA", size, color) for _ in range(frames)], [100] * frames)
+
+
+def test_overlay_front_behind_and_position(blob):
+    red = _solid((255, 0, 0, 255))
+    assets = lambda ref, cutout: red  # noqa: E731
+    front = {"image": "r", "x": 0.5, "y": 0.5, "scale": 0.2}
+    frames, _ = render(blob, RenderOptions(size=64, frames=2, effects=[("overlay", front)], assets=assets))
+    assert frames[0].getpixel((32, 32))[:3] == (255, 0, 0)  # covers the subject
+    frames, _ = render(blob, RenderOptions(size=64, frames=2, effects=[("overlay", {**front, "layer": "behind"})], assets=assets))
+    assert frames[0].getpixel((32, 32))[:3] != (255, 0, 0)  # hidden behind the subject
+    corner = {"image": "r", "x": 0.1, "y": 0.1, "scale": 0.1}
+    frames, _ = render(blob, RenderOptions(size=64, frames=2, effects=[("overlay", corner)], assets=assets))
+    assert frames[0].getpixel((6, 6))[:3] == (255, 0, 0)
+
+
+def test_animated_overlay_timing(blob):
+    anim = animation.Animation([Image.new("RGBA", (10, 10), c) for c in [(255, 0, 0, 255), (0, 0, 255, 255)]], [100, 100])
+    effect = ("overlay", {"image": "a", "scale": 0.3})
+    frames, _ = render(blob, RenderOptions(size=64, frames=4, delay=100, effects=[effect], assets=lambda r, c: anim))
+    colors = [f.getpixel((32, 32))[:3] for f in frames]
+    assert colors == [(255, 0, 0), (0, 0, 255), (255, 0, 0), (0, 0, 255)]  # own speed: 100ms per overlay frame
+    fit = ("overlay", {"image": "a", "scale": 0.3, "timing": "fit to loop"})
+    frames, _ = render(blob, RenderOptions(size=64, frames=4, delay=100, effects=[fit], assets=lambda r, c: anim))
+    assert [f.getpixel((32, 32))[:3] for f in frames] == [(255, 0, 0), (255, 0, 0), (0, 0, 255), (0, 0, 255)]

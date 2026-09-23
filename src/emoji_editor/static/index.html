@@ -11,6 +11,7 @@
   <header>
     <h1>🦜 Emoji Editor</h1>
     <p class="sub">Turn photos and GIFs into animated Slack emoji</p>
+    <button id="btn-reset" type="button" class="reset" hidden title="Clear the image and all settings">↺ Start over</button>
   </header>
 
   <main>
@@ -34,11 +35,10 @@
           <button id="btn-new" type="button">📂 New image</button>
           <label class="check"><input type="checkbox" id="lock-square" checked> Square</label>
         </div>
-        <label class="field" id="cutout-field">
-          <span>Remove background</span>
-          <input type="checkbox" id="cutout">
+        <div id="cutout-field">
+          <label class="check"><input type="checkbox" id="cutout"> Remove background</label>
           <small class="muted" id="cutout-note">AI cut-out · first use downloads a model (~180 MB)</small>
-        </label>
+        </div>
         <label class="field">
           <span>Shape</span>
           <select id="mask">
@@ -97,10 +97,18 @@
       <h2><span class="step">3</span> Preview &amp; export</h2>
       <div class="preview-wrap">
         <div id="preview" class="checker">
+          <canvas id="preview-canvas" width="128" height="128" title="Click to pause / play"></canvas>
           <img id="preview-img" alt="Emoji preview">
           <div id="preview-empty" class="muted">Your emoji shows up here</div>
           <div id="spinner" hidden></div>
         </div>
+        <div id="player" class="player" hidden>
+          <button id="btn-prev" type="button" title="Previous frame (←)">⏮</button>
+          <button id="btn-play" type="button" title="Pause (Space)">⏸</button>
+          <button id="btn-next" type="button" title="Next frame (→)">⏭</button>
+          <span id="frame-label" class="muted small"></span>
+        </div>
+        <div id="overlay-hint" class="muted small" hidden></div>
       </div>
 
       <div id="stats" class="stats"></div>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from PIL import Image
 
@@ -19,6 +20,8 @@ class RenderOptions:
     scale: float = 0.9  # subject size relative to the canvas; leave room for motion
     effects: list[tuple[str, dict]] = field(default_factory=list)
     supersample: int = 2  # render bigger, then downscale, for smooth motion
+    # Resolves overlay image references: (ref, remove_background) -> Animation. Raise ValueError if missing.
+    assets: Callable[[str, bool], Animation] | None = None
 
 
 def resolve_stack(effects: list[tuple[str, dict]]):
@@ -64,7 +67,7 @@ def render(anim: Animation, opts: RenderOptions) -> tuple[list[Image.Image], lis
         base = fitted.get(id(src))
         if base is None:
             base = fitted[id(src)] = fit(src, work, opts.scale)
-        frame = apply_effects(base, Ctx(t=start / total, index=i, count=len(sources)), stack)
+        frame = apply_effects(base, Ctx(t=start / total, index=i, count=len(sources), ms=start, assets=opts.assets), stack)
         if work != opts.size:
             frame = frame.convert("RGBa").resize((opts.size, opts.size), Image.Resampling.LANCZOS).convert("RGBA")
         out.append(frame)

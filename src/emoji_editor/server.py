@@ -41,9 +41,22 @@ def _remember(cache: OrderedDict, key, value, limit: int):
 def _source(source_id: str) -> dict:
     with _lock:
         src = _sources.get(source_id)
+        if src is not None:
+            _sources.move_to_end(source_id)
     if src is None:
         abort(404, "Source expired; please upload it again.")
     return src
+
+
+def _cached_cutout(source_id: str, crop: prep.Box | None, anim: animation.Animation) -> animation.Animation:
+    key = (source_id, crop)
+    with _lock:
+        hit = _cutouts.get(key)
+    if hit is None:
+        with _cutout_lock:
+            hit = prep.cutout(anim)
+        _remember(_cutouts, key, hit, 20)
+    return hit
 
 
 @app.get("/")
@@ -69,8 +82,8 @@ def upload():
         abort(400, "No file uploaded.")
     try:
         anim = animation.load(file.read())
-    except (UnidentifiedImageError, OSError) as exc:
-        abort(400, f"Couldn't read that image: {exc}")
+    except (UnidentifiedImageError, OSError):
+        abort(400, f"Couldn't read {file.filename or 'that file'} as an image. Try a PNG, JPEG, GIF, WebP or HEIC.")
 
     source_id = uuid.uuid4().hex[:12]
     preview = io.BytesIO()
@@ -78,7 +91,7 @@ def upload():
     _remember(_sources, source_id, {"anim": anim, "preview": preview.getvalue()}, MAX_SOURCES)
 
     head = None
-    if prep.face_available():
+    if request.args.get("kind") != "overlay" and prep.face_available():
         head = prep.detect_head(anim.frames[0])
     w, h = anim.size
     return jsonify(
@@ -96,6 +109,15 @@ def upload():
 @app.get("/api/source/<source_id>.png")
 def source_preview(source_id: str):
     return send_file(io.BytesIO(_source(source_id)["preview"]), mimetype="image/png")
+
+
+@app.delete("/api/source/<source_id>")
+def forget_source(source_id: str):
+    with _lock:
+        _sources.pop(source_id, None)
+        for key in [k for k in _cutouts if k[0] == source_id]:
+            del _cutouts[key]
+    return "", 204
 
 
 def _parse_crop(value, size) -> prep.Box | None:
@@ -125,18 +147,22 @@ def render_gif():
         trim=bool(p.get("trim", True)),
     )
 
-    def cached_cutout(a):
-        key = (source_id, crop)
-        with _lock:
-            hit = _cutouts.get(key)
-        if hit is None:
-            with _cutout_lock:
-                hit = prep.cutout(a)
-            _remember(_cutouts, key, hit, 20)
-        return hit
+    overlays: dict[tuple[str, bool], animation.Animation] = {}
+
+    def overlay_asset(ref: str, cutout: bool) -> animation.Animation:
+        key = (ref, cutout and prep.cutout_available())
+        if key not in overlays:
+            with _lock:
+                src = _sources.get(ref)
+            if src is None:
+                raise ValueError("An overlay image has expired; please choose it again.")
+            overlays[key] = prep.prepare(
+                src["anim"], prep.PrepOptions(cutout=key[1]), cutout_fn=lambda a: _cached_cutout(ref, None, a)
+            )
+        return overlays[key]
 
     try:
-        prepared = prep.prepare(anim, opts, cutout_fn=cached_cutout)
+        prepared = prep.prepare(anim, opts, cutout_fn=lambda a: _cached_cutout(source_id, crop, a))
         frames_opt = r.get("frames")
         ropts = RenderOptions(
             size=max(16, min(512, int(r.get("size", 128)))),
@@ -144,6 +170,7 @@ def render_gif():
             delay=max(20, min(2000, int(r.get("delay", 50)))),
             scale=max(0.1, min(2.0, float(r.get("scale", 0.9)))),
             effects=[(e["name"], e.get("params", {})) for e in r.get("effects", []) if e.get("enabled", True)],
+            assets=overlay_asset,
         )
         frames, durations = render(prepared, ropts)
     except ValueError as exc:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 from . import animation, prep
@@ -30,6 +31,16 @@ def parse_box(text: str) -> prep.Box:
     return tuple(parts)  # type: ignore[return-value]
 
 
+@lru_cache(maxsize=None)
+def load_overlay(path: str, cutout: bool) -> animation.Animation:
+    """Overlay images are referenced by file path on the command line."""
+    try:
+        anim = animation.load(path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"couldn't load overlay image {path!r}: {exc}") from exc
+    return prep.prepare(anim, prep.PrepOptions(cutout=cutout))
+
+
 def cmd_make(args) -> int:
     anim = animation.load(args.input)
     crop = args.crop
@@ -47,8 +58,13 @@ def cmd_make(args) -> int:
         delay=args.delay if args.delay is not None else preset["delay"],
         scale=args.scale if args.scale is not None else preset["scale"],
         effects=effects,
+        assets=load_overlay,
     )
-    frames, durations = render(prepared, opts)
+    try:
+        frames, durations = render(prepared, opts)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     result = encode_for_slack(frames, durations, background=args.background, max_bytes=int(args.max_kb * 1024))
 
     out = Path(args.output or Path(args.input).with_suffix("").name + f"-{args.preset or 'emoji'}.gif")
@@ -87,7 +103,14 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("input", help="image or GIF")
     m.add_argument("-o", "--output")
     m.add_argument("-p", "--preset", choices=list(PRESETS), help="starting recipe, e.g. party-parrot")
-    m.add_argument("-e", "--effect", action="append", default=[], metavar="NAME:K=V,...", help="add an effect (repeatable)")
+    m.add_argument(
+        "-e",
+        "--effect",
+        action="append",
+        default=[],
+        metavar="NAME:K=V,...",
+        help="add an effect (repeatable), e.g. overlay:image=hat.png,y=0.15,scale=0.6",
+    )
     m.add_argument("--face", action="store_true", help="auto-crop to the largest face")
     m.add_argument("--crop", type=parse_box, metavar="X,Y,W,H")
     m.add_argument("--cutout", action="store_true", help="remove the background (needs the `cutout` extra)")

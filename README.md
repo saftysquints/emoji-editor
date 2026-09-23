@@ -19,6 +19,10 @@ controls are just disabled.
    and cropped. Drag to adjust the crop, tick *Remove background*, and pick a shape.
 2. **Effects**: start from a preset (Party Parrot, Intensifies, Disco, Jam, …), then tweak, reorder,
    toggle, or stack more effects. Timing and subject size are under *Timing & framing*.
+   **Overlays:** pick *🖼 Overlay image or GIF…* under *Add effect* (or drop a file on the preview)
+   to layer hats, sunglasses, sparkles or other GIFs over or behind the subject. Drag on the preview
+   to move the overlay and scroll to resize it. Effects run top to bottom, so an overlay placed
+   above a motion effect (like *Party bob*) moves with the subject, and one placed below stays put.
 3. **Preview & export**: live preview plus Slack mock-ups at real sizes (inline, reaction, jumbo) on
    dark and light themes. Download the GIF and upload it via Slack's *Add Emoji*.
 
@@ -30,13 +34,15 @@ then frames, then size. The stats line tells you what was changed.
 ```sh
 uv run emoji-editor make face.jpg --face --cutout -p party-parrot -o party-me.gif
 uv run emoji-editor make cat.gif -e spin:cycles=2 -e caption:text=WHEE
+uv run emoji-editor make face.jpg --face -p party-parrot -e overlay:image=hat.png,y=0.15,scale=0.5
 uv run emoji-editor list   # every preset, effect, and parameter
 ```
 
 ## Effects
 
 rainbow tint · hue shift · blink/fade · party bob · spin · intensify/shake · bounce · pulse ·
-rock/wobble · coin flip · slide · wave · mirror · outline · background · confetti · caption
+rock/wobble · coin flip · slide · wave · mirror · outline · background · confetti · caption ·
+overlay image/GIF
 
 Each effect is a function of `t` (0→1 over the loop) in `src/emoji_editor/effects.py`. To add one,
 write a function with the `@effect(...)` decorator. The web UI builds its controls from the

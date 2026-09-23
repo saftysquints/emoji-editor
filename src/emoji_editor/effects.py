@@ -12,17 +12,20 @@ import colorsys
 import math
 import random
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+if TYPE_CHECKING:
+    from .animation import Animation
 
 
 @dataclass
 class Param:
     name: str
     label: str
-    kind: str  # float | int | choice | color | text | bool
+    kind: str  # float | int | choice | color | text | bool | image
     default: Any
     min: float | None = None
     max: float | None = None
@@ -79,6 +82,9 @@ class Ctx:
     t: float  # 0..1 position in the loop
     index: int
     count: int
+    ms: float = 0.0  # time since the loop started
+    # Looks up an overlay image by reference: (ref, remove_background) -> Animation
+    assets: Callable[[str, bool], "Animation"] | None = None
 
     def phase(self, cycles: float) -> float:
         return 2 * math.pi * self.t * cycles
@@ -498,6 +504,48 @@ def caption(img, ctx, p):
         fill = tuple(int(c * 255) for c in hue_color(ctx.t, 0.8, 1.0))
     draw.text((x, y), text, font=font, fill=(*fill, 255), stroke_width=stroke, stroke_fill=(*parse_color(p["stroke"]), 255))
     return img
+
+
+@effect(
+    "overlay",
+    "Overlay image",
+    "Layer another image or GIF over (or behind) the subject. Effects listed after this one also "
+    "apply to it, so move it above a motion effect to make it move with the subject.",
+    Param("image", "Image", "image", ""),
+    Param("x", "Horizontal", "float", 0.5, -0.25, 1.25, 0.01),
+    Param("y", "Vertical", "float", 0.5, -0.25, 1.25, 0.01),
+    Param("scale", "Size", "float", 0.5, 0.05, 2, 0.01),
+    Param("rotation", "Rotation", "float", 0, -180, 180, 1),
+    Param("opacity", "Opacity", "float", 1.0, 0, 1, 0.05),
+    Param("layer", "Layer", "choice", "front", choices=["front", "behind"]),
+    Param("timing", "GIF timing", "choice", "own speed", choices=["own speed", "fit to loop"]),
+    Param("flip", "Mirror", "bool", False),
+    Param("cutout", "Remove background", "bool", False),
+)
+def overlay(img, ctx, p):
+    if not p["image"] or ctx.assets is None:
+        return img
+    anim = ctx.assets(p["image"], p["cutout"])
+    if p["timing"] == "fit to loop":
+        frame = anim.frame_at(ctx.t * anim.total_ms)
+    else:
+        frame = anim.frame_at(ctx.ms)
+
+    w, h = img.size
+    fw, fh = frame.size
+    k = p["scale"] * w / max(fw, fh)
+    ov = frame.convert("RGBa").resize((max(1, round(fw * k)), max(1, round(fh * k))), Image.Resampling.LANCZOS)
+    if p["flip"]:
+        ov = ov.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if p["rotation"]:
+        ov = ov.rotate(p["rotation"], resample=Image.Resampling.BICUBIC, expand=True)
+    ov = ov.convert("RGBA")
+    if p["opacity"] < 1:
+        ov.putalpha(ov.getchannel("A").point(lambda a: int(a * p["opacity"])))
+
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    layer.paste(ov, (round(p["x"] * w - ov.width / 2), round(p["y"] * h - ov.height / 2)))
+    return Image.alpha_composite(layer, img) if p["layer"] == "behind" else Image.alpha_composite(img, layer)
 
 
 def apply_effects(img: Image.Image, ctx: Ctx, stack: list[tuple[Effect, dict]]) -> Image.Image:
