@@ -1,5 +1,6 @@
 import io
 
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -81,3 +82,16 @@ def test_animated_overlay_timing(blob):
     fit = ("overlay", {"image": "a", "scale": 0.3, "timing": "fit to loop"})
     frames, _ = render(blob, RenderOptions(size=64, frames=4, delay=100, effects=[fit], assets=lambda r, c: anim))
     assert [f.getpixel((32, 32))[:3] for f in frames] == [(255, 0, 0), (255, 0, 0), (0, 0, 255), (0, 0, 255)]
+
+
+def test_zoom_starts_small_and_ends_filling_the_frame():
+    full = animation.Animation([Image.new("RGBA", (100, 100), (200, 150, 100, 255))], [100])
+    opts = RenderOptions(size=64, frames=10, scale=1.0, effects=[("zoom", {"start": 0.1, "end": 1.3, "wait": 0})])
+    frames, _ = render(full, opts)
+    visible = [float((np.asarray(f.getchannel("A")) > 128).mean()) for f in frames]
+    assert visible[0] < 0.05  # zoomed way out
+    assert visible[-1] == 1.0  # zoomed in past the edges
+    assert visible == sorted(visible)  # never zooms back out in "jump back" mode
+    back = RenderOptions(size=64, frames=10, scale=1.0, effects=[("zoom", {"finish": "zoom back out", "wait": 0})])
+    frames, _ = render(full, back)
+    assert (np.asarray(frames[-1].getchannel("A")) > 128).mean() < 0.2  # heading back out

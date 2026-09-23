@@ -46,6 +46,13 @@ PRESETS: dict[str, dict] = {
         "scale": 0.8,
         "effects": [("spin", {})],
     },
+    "zoom": {
+        "label": "Zoom punch-in",
+        "frames": 20,
+        "delay": 40,
+        "scale": 1.0,
+        "effects": [("zoom", {})],
+    },
     "jam": {
         "label": "Jam (head nod)",
         "frames": 12,

@@ -105,7 +105,9 @@ def encode_for_slack(
 
     def attempt(fr, du, colors, dith):
         data = encode_gif(fr, du, colors=colors, dither=dith, background=background)
-        return EncodeResult(data, fr[0].width, len(fr), colors, dith, notes)
+        # Report what's in the file: the GIF writer merges identical consecutive frames.
+        stored = Image.open(io.BytesIO(data)).n_frames
+        return EncodeResult(data, fr[0].width, stored, colors, dith, notes)
 
     ladder = [(256, dither), (256, False), (128, False), (96, False), (64, False), (48, False), (32, False)]
     while True:

@@ -310,6 +310,54 @@ def pulse(img, ctx, p):
     return affine(img, sx=s, sy=s)
 
 
+def _ease(u: float, style: str) -> float:
+    # Gentle curves: the zoom is already in log space, so strong easing looks like a jump cut.
+    if style == "accelerate":
+        return u * u
+    if style == "decelerate":
+        return 1 - (1 - u) ** 2
+    if style == "overshoot":  # past the target, then settle back
+        c1 = 1.1
+        return 1 + (c1 + 1) * (u - 1) ** 3 + c1 * (u - 1) ** 2
+    return u * u * (3 - 2 * u)  # smooth
+
+
+@effect(
+    "zoom",
+    "Zoom",
+    "Start zoomed out and zoom in, then hold. Push the end zoom past 100% to fill the frame "
+    "with a face; move the focus point to zoom toward something off-center.",
+    Param("start", "Start zoom", "float", 0.1, 0.02, 1.5, 0.01),
+    Param("end", "End zoom", "float", 1.3, 0.2, 4, 0.05),
+    Param("duration", "Zoom time", "float", 0.35, 0.05, 1, 0.05),
+    Param("wait", "Pause first", "float", 0.1, 0, 0.8, 0.05),
+    Param("easing", "Easing", "choice", "smooth", choices=["smooth", "accelerate", "decelerate", "overshoot"]),
+    Param("finish", "Afterwards", "choice", "jump back", choices=["jump back", "zoom back out"]),
+    Param("focus_x", "Focus (horizontal)", "float", 0.5, 0, 1, 0.01),
+    Param("focus_y", "Focus (vertical)", "float", 0.5, 0, 1, 0.01),
+)
+def zoom(img, ctx, p):
+    t, wait = ctx.t, p["wait"]
+    back = p["finish"] == "zoom back out"
+    d = max(0.01, min(p["duration"], 1 - wait, (1 - wait) / 2 if back else 1))
+    if t < wait:
+        e = 0.0
+    elif t < wait + d:
+        e = _ease((t - wait) / d, p["easing"])
+    elif back and t > 1 - d:
+        e = _ease((1 - t) / d, p["easing"])
+    else:
+        e = 1.0
+    # Interpolate in log space so the zoom rate looks steady.
+    s = p["start"] * (p["end"] / p["start"]) ** e
+    # Zoomed out, the image is centered; zoomed in, the focus point is centered.
+    w, h = img.size
+    k = min(max(e, 0.0), 1.0)
+    qx = w / 2 + (p["focus_x"] - 0.5) * w * k
+    qy = h / 2 + (p["focus_y"] - 0.5) * h * k
+    return affine(img, w / 2 - qx, h / 2 - qy, sx=s, sy=s, pivot=(qx, qy))
+
+
 @effect(
     "wobble",
     "Rock / wobble",

@@ -40,7 +40,7 @@ uv run emoji-editor list   # every preset, effect, and parameter
 
 ## Effects
 
-rainbow tint · hue shift · blink/fade · party bob · spin · intensify/shake · bounce · pulse ·
+rainbow tint · hue shift · blink/fade · party bob · spin · intensify/shake · bounce · pulse · zoom ·
 rock/wobble · coin flip · slide · wave · mirror · outline · background · confetti · caption ·
 overlay image/GIF
 
