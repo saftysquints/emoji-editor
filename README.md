@@ -63,3 +63,7 @@ src/emoji_editor/
 ```
 
 Tests: `uv run pytest`
+
+## Deployment
+
+A push to `main`, normally a merged pull request, runs the tests and publishes `ghcr.io/saftysquints/emoji-editor:latest` through `.github/workflows/image.yml`. The image (`deploy/`) serves the web editor on port 8080 with the background-removal model included. A pull request builds the image without publishing it.
